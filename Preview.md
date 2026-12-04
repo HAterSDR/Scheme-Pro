@@ -164,7 +164,7 @@ LLVM IR是最常见的中间表示，许多现代编译器都使用LLVM作为后
 
 > Scheme 是什么?
 
-Scheme 是 Lisp 家族的一种语言。它以简洁的表达式语法、过程、词法作用域和可组合的语言构造著称。R5RS（Revised⁵ Report on the Algorithmic Language Scheme)  是 Scheme 的一份标准版本；本项目基于R5Rs标准，实现支持其中一个子集的解释器。
+Scheme 是 Lisp 家族的一种语言。它以简洁的表达式语法、过程、词法作用域和可组合的语言构造著称。R5RS(Revised⁵ Report on the Algorithmic Language Scheme)  是 Scheme 的一份标准版本；本项目基于R5Rs标准，实现支持其中一个子集的解释器。
 
 常见特点包括：
 
