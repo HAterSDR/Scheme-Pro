@@ -60,6 +60,5 @@ namespace Reader
         int line_ = 1;
     };
     Datum read_datum(CharStream& stream);
-
 }
 #endif

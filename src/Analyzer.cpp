@@ -9,12 +9,22 @@ namespace AST {
     ASTNodeBase* ASTNode::operator->() const { return root.get(); }
     ASTNodeBase& ASTNode::operator*() const { return *root; }
     ASTNodeBase* ASTNode::get() const { return root.get(); }
+    
 }
 
 namespace Analyzer {
-    AST::ASTNode analyze(const Datum_Utility::Datum&, Frame::CompileEnv&)
+    AST::ASTNode analyze(const Datum_Utility::Datum& exp, Frame::CompileEnv& env)
     {
         // TODO Analyzer: design the AST and analyze the core language.
-        throw SchemeException::Analyzer_Error("Analyzer implementation is incomplete");
+        auto type = exp.getType();
+        switch(type){
+            case Datum_Utility::Datum_Type::D_Boolean:
+            case Datum_Utility::Datum_Type::D_Character:
+            case Datum_Utility::Datum_Type::D_Integer:
+            case Datum_Utility::Datum_Type::D_Rational:
+            case Datum_Utility::Datum_Type::D_String:{
+                
+            }
+        }
     }
 }

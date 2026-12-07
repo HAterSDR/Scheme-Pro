@@ -1,63 +1,62 @@
 #include "Reader.h"
 #include "Exception.h"
 
+#include <cctype>
+#include <climits>
 #include <stdexcept>
 
 namespace Lexer {
     bool validSymbol(const std::string& symbol)
     {
-        // TODO Reader: Which ordinary and peculiar identifiers are valid?
-        
+        // +、- 是单字符特殊标识符；... 是宏语法保留的特殊标识符。
+        if (symbol == "...") return true;
+        if (symbol.empty()) return false;
+        if (symbol.size() == 1 && CharSets::is_peculiar_identifier(symbol[0]))
+            return true;
+
+        if (!CharSets::is_initial(symbol[0])) return false;
+        for (size_t i = 1; i < symbol.size(); ++i)
+            if (!CharSets::is_initial(symbol[i]) &&
+                !CharSets::is_digit(symbol[i]) &&
+                !CharSets::is_special_subsequent(symbol[i]))
+                return false;
+        return true;
     }
 
     bool CharSets::is_digit(char c)
     {
-        // TODO Reader: Which characters are ASCII decimal digits?
-        if(c >= '0' && c <= '9') return true;
-        return false;
+        return c >= '0' && c <= '9';
     }
 
     bool CharSets::is_hex_digit(char c)
     {
-        // TODO Reader: Which characters are hexadecimal digits?
-        if(is_digit(c)) return true;
-        if(c  >= 'A' && c <= 'F') return true;
-        if(c  >= 'a' && c <= 'f') return true;
-        return false;
+        return is_digit(c) || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
     }
 
     bool CharSets::is_initial(char c)
     {
-        // TODO Reader: Which characters may begin an identifier?
-        if(c >= 'A' && c <= 'Z') return true;
-        if(c >= 'a' && c <= 'z') return true;
-        
+        // 首字符允许 ASCII 字母和 Scheme 规定的特殊起始标点。
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+               c == '!' || c == '$' || c == '%' || c == '&' || c == '*' ||
+               c == '/' || c == ':' || c == '<' || c == '=' || c == '>' ||
+               c == '?' || c == '^' || c == '_' || c == '~';
     }
 
     bool CharSets::is_special_subsequent(char c)
     {
-        // TODO Reader: Which punctuation may follow an identifier's first character?
-        if(c == '+') return true;
-        if(c == '-') return true;
-        if(c == '.') return true;
-        if(c == '@') return true;
+        // + - . @ 只能追加在普通标识符后面，不能单独作为首字符。
+        return c == '+' || c == '-' || c == '.' || c == '@';
     }
 
     bool CharSets::is_peculiar_identifier(char c)
     {
-        // TODO Reader: Which single special characters are identifiers?
-        if(c == '+'|| c == '-') return true;
-        return false;
+        return c == '+' || c == '-';
     }
 
     bool CharSets::is_delimiter(char c)
     {
-        // TODO Reader: Which whitespace and punctuation characters delimit tokens?
-        if(c == ' ') return true;
-        if(c == ';') return true;
-        if(c == '(') return true;
-        if(c == ')') return true;
-        return false;
+        // token 可由空白、括号、字符串引号或注释起始符结束。
+        return std::isspace(static_cast<unsigned char>(c)) || c == ';' || c == '(' || c == ')' || c == '"';
     }
 
     bool digit_check(size_t radix, char c)
@@ -80,7 +79,7 @@ namespace Lexer {
                 if(CharSets::is_hex_digit(c)) return true;
                 return false;
             }
-            defalut: break;
+            default: break;
         }
         return false;  
     } 
@@ -88,80 +87,70 @@ namespace Lexer {
     std::optional<std::variant<int, std::pair<int, int>>>
     validNumber(const std::string& num)
     {
-        // TODO Reader: How should integers and exact rational numbers be distinguished?
-        bool IsNegative = false;
-        if(validSymbol(num)) return std::nullopt;
+        if (num.empty() || num == "#t" || num == "#f") return std::nullopt;
+        //抛出错误的函数
+        auto error = [&]() -> void {
+            throw SchemeException::Reader_Error("Invalid number: " + num);
+        };
+        //判断数字是否超出int范围
+        auto parse = [&](const std::string& text, int base, bool allow_sign) -> int {
+            if (text.empty()) error();
+            //判断first位置
+            const size_t first = allow_sign && ((text[0] == '+' || text[0] == '-') ? 1 : 0);
+            if (first == text.size()) error();
+            for (size_t i = first; i < text.size(); ++i){
+                //不符合当前base则error
+                if (!digit_check(base, text[i])) error();
+            }
+            size_t used = 0;
+            long long value;
+            try {
+                //用stoll转换进制
+                value = std::stoll(text, &used, base);
+            } catch (const std::exception&) {
+                error();
+            }
+            if (used != text.size() || value < INT_MIN || value > INT_MAX) error();
+            return static_cast<int>(value);
+        };
 
-        if(num.find('/') != std::string::npos){
-            size_t pos = num.find('/');
-            std::string n = num.substr(0, pos);
-            std::string d = num.substr(pos + 1);
-            if(d == ""){
-                //报错
+        int base = 10;
+        size_t start = 0;
+        if (num[0] == '#') {
+            if (num.size() < 2) return std::nullopt;
+            switch (num[1]) {
+                case 'b': base = 2; break;
+                case 'o': base = 8; break;
+                case 'd': base = 10; break;
+                case 'x': base = 16; break;
+                default: return std::nullopt;
             }
-            if(n == ""){
-                //返回nullopt
-            }
-            if(n[0] == '+'){
-                IsNegative = false;
-                n.erase(0,1);
-            }
-            if(n[0] == '-'){
-                IsNegative = true;
-                n.erase(0,1);
-            }
-            if(d == "0" || d[0] == '-' || d[0] == '+'){
-                //报错
-            }
-            for(int i = 0;i < n.length();i++){
-                if(!digit_check(10, n[i])){
-                    //报错
-                }
-            }
-            if(n > "2147483647" || d > "2147483647"){
-                //报错
-            }
-            //组装
+            start = 2;
+            if (start == num.size()) error();
         }
-        if(num.length() > 2){
-            if(num[0] == '#'){
-                size_t radix;
-                switch(num[1]){
-                    case 'b':{
-                        radix = 2;
-                        break;
-                    }
-                    case 'o':{
-                        radix = 8;
-                        break;
-                    }
-                    case 'd':{
-                        radix = 10;
-                        break;
-                    }
-                    case 'x':{
-                        radix = 16;
-                        break;
-                    }
-                    default: return std::nullopt;
-                }
-                std::string real_num = num.substr(2);
-                for(int i = 0;i < real_num.length();i++){
-                    if(!digit_check(radix, real_num[i])){
-                        //报错
-                    }
-                }
-                //转换范围后组装
-            }
-            //组装
+        //起始是不是合法数字, 也就是判断是不是有进制定义之类
+        const bool is_number = CharSets::is_digit(num[0]) ||
+            ((num[0] == '+' || num[0] == '-') && num.size() > 1 &&
+             CharSets::is_digit(num[1]));
+        //'/'的位置
+        const size_t slash = num.find('/');
+        
+        if (slash != std::string::npos && start == 0) {
+            //存在'/',且起始位置为0
+            if (!is_number) return std::nullopt; // 例如 foo/bar 不是数字。
+            //有符号，为true
+            const int numerator = parse(num.substr(0, slash), 10, true);
+            const std::string denominator_text = num.substr(slash + 1);
+
+            if (denominator_text.empty() || denominator_text[0] == '+' ||
+                denominator_text[0] == '-') error(); // 分母只允许无符号十进制数。
+            const int denominator = parse(denominator_text, 10, false);
+            if (denominator == 0) error();
+            return std::pair<int, int>{numerator, denominator};
         }
-        //普通十进制数
-        for(const auto& b : num){
-            if(!CharSets::is_digit(b)){
-                //报错
-            }
-        }
-        //组装
+        //不存在'/'，且开头不是数字，还有可能是别的
+        if (start == 0 && !is_number) return std::nullopt;
+        return parse(num.substr(start), base, start == 0);
     }
 }
 
@@ -180,9 +169,164 @@ namespace Reader {
         return character;
     }
 
-    Datum read_datum(CharStream&)
+    Datum read_datum(CharStream& stream)
     {
-        // TODO Reader: How should atoms, lists, comments, and abbreviations be read?
-        throw SchemeException::Reader_Error("Reader implementation is incomplete");
+        // 每次读取前先跳过空白和整行注释。
+        skip_space(stream);
+        const int first = stream.peek();
+        if (first == -1) throw SchemeException::Reader_Error("输入意外中断");
+
+        // 复合语法按开头字符分流
+        if (first == '"'){
+            stream.get();
+            std::string token;
+            
+            while(true){
+                int c = stream.get();
+                if(c == -1){
+                    throw SchemeException::Reader_Error("子串未闭合");
+                }
+                if(c =='"') break;
+                if(c == '\\'){
+                    c = stream.get();
+                    switch(c){
+                        case 'n': c = '\n';break;
+                        case 't': c = '\t';break;
+                        case '\\': c = '\\';break;
+                        case '\"': c = '\"';break;
+                        case -1: throw SchemeException::Reader_Error("转义后无字符");
+                        default : throw SchemeException::Reader_Error("转义非法字符");
+                    }
+                }
+                token.push_back(static_cast<char>(c));
+            }
+            return Datum(new StringDatum(token));
+        }
+        if (first == '('){
+            //todo
+            stream.get();
+            std::vector<Datum> items;
+            Datum tail = NilAccessor::nil_datum();
+            while(true){
+                skip_space(stream);
+                if(stream.peek() == -1){
+                    throw SchemeException::Reader_Error("列表缺少右括号");
+                }
+                if(stream.peek() == ')'){
+                    stream.get();
+                    break;
+                }
+                if (stream.peek() == '.') {
+                // 必须读完整 token，区分独立的 . 和合法符号 ... 。
+                std::string token = read_token(stream);
+
+                if (token != ".") {
+                    if (!Lexer::validSymbol(token))
+                        throw SchemeException::Reader_Error("非法符号: " + token);
+                    items.push_back(Datum(new SymbolDatum(token)));
+                    continue;
+                }
+
+                if (items.empty())
+                    throw SchemeException::Reader_Error("点号前必须有元素");
+
+                tail = read_datum(stream); // 点号后恰好读取一个尾部 datum。
+                skip_space(stream);
+
+                if (stream.peek() != ')')
+                    throw SchemeException::Reader_Error("点号后只能有一个 datum");
+
+                stream.get();
+                break;
+                }
+                items.push_back(read_datum(stream));
+            }
+            for (auto it = items.rbegin(); it != items.rend(); ++it)
+                tail = Datum(new PairDatum(std::make_pair(*it, tail)));
+            return tail;
+        }
+            
+        if (first == ')')
+            throw SchemeException::Reader_Error("意料外的闭合括号");
+        if (first == '\'' || first == '`' || first == ','){
+            stream.get();
+
+            std::string name;
+            if (first == '\'') {
+                name = "quote";
+            } else if (first == '`') {
+                name = "quasiquote";
+            } else {
+                name = "unquote";
+                if (stream.peek() == '@') {
+                    stream.get();
+                    name = "unquote-splicing";
+                }
+            }
+
+            Datum value = read_datum(stream);
+            Datum args(new PairDatum(std::make_pair(value, NilAccessor::nil_datum())));
+
+            return Datum(new PairDatum(std::make_pair(Datum(new SymbolDatum(name)), args)));
+        }
+            
+        // 其余形式只读取一次完整 token，再依次判断数字、布尔值或符号。
+        std::string token;
+
+        if (first == '#') {
+            stream.get();
+            token = "#";
+
+            if (stream.peek() == '\\') {
+                stream.get();
+                int c = stream.get(); // 此处直接读一个字符，允许它本身是分隔符。
+
+                if (c == -1 || c > 127) throw SchemeException::Reader_Error("缺少合法的 ASCII 字符");
+
+                // 拒绝 #\space之类的多字符写法。
+                if (stream.peek() != -1 &&
+                    !Lexer::CharSets::is_delimiter(static_cast<char>(stream.peek()))) {
+                    throw SchemeException::Reader_Error("字符字面量必须只有一个字符");
+                }
+
+                return Datum(new CharacterDatum(static_cast<char>(c)));
+            }
+        }
+
+        // 若已有 #，把它保存在 token 中；
+        token = read_token(stream, token);
+
+        if (token.empty()) throw SchemeException::Reader_Error("Unexpected token");
+        const auto number = Lexer::validNumber(token);
+        if (number) {
+            if (const auto* integer = std::get_if<int>(&*number))
+                return Datum(new IntegerDatum(*integer));
+            return Datum(new RationalNumberDatum(std::get<std::pair<int, int>>(*number)));
+        }
+        if (token == "#t") return Datum(new BooleanDatum(true));
+        if (token == "#f") return Datum(new BooleanDatum(false));
+        if (Lexer::validSymbol(token)) return Datum(new SymbolDatum(token));
+        throw SchemeException::Reader_Error("Invalid token: " + token);
+    }
+
+    void skip_space(CharStream& stream){
+        while (stream.peek() != -1) {
+            if (std::isspace(static_cast<unsigned char>(stream.peek()))) {
+                stream.get();
+            } else if (stream.peek() == ';') {
+                while (stream.peek() != -1 && stream.peek() != '\n')
+                    stream.get();
+            } else {
+                break;
+            }
+        }
+    }
+
+    std::string read_token(CharStream& stream, std::string token = {}){
+        while (stream.peek() != -1 &&
+            !Lexer::CharSets::is_delimiter(static_cast<char>(stream.peek()))) {
+            token.push_back(static_cast<char>(stream.get()));
+        }
+        return token;
     }
 }
