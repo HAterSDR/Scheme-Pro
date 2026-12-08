@@ -6,6 +6,9 @@
 #include "Frame.h"
 
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 namespace AST {
     class ASTNodeBase {
@@ -23,46 +26,79 @@ namespace AST {
         ASTNodeBase& operator*() const;
         [[nodiscard]] ASTNodeBase* get() const;
     };
-    class LiteralNode:ASTNodeBase{
+    // 常量和 quote 共用这个节点；quote 的参数不再递归分析。
+    class LiteralNode : public ASTNodeBase {
         Datum_Utility::Datum value;
-        public:
-            explicit LiteralNode(Datum_Utility::Datum value);
-            Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
+
+    public:
+        explicit LiteralNode(Datum_Utility::Datum value);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
-    class VariableNode:ASTNodeBase{
+
+    // 变量保存解析后的层数和槽位，不保存编译环境指针。
+    class VariableNode : public ASTNodeBase {
         int depth, index;
-        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position);
+
+    public:
+        VariableNode(int depth, int index);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
-    class IfNode:ASTNodeBase{
+
+    class IfNode : public ASTNodeBase {
         ASTNode test, yes;
         std::optional<ASTNode> no;
-        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position);
+
+    public:
+        IfNode(ASTNode test, ASTNode yes, std::optional<ASTNode> no = std::nullopt);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
-    class BeginNode:ASTNodeBase{
+
+    class BeginNode : public ASTNodeBase {
         std::vector<ASTNode> body;
-        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position);
+
+    public:
+        explicit BeginNode(std::vector<ASTNode> body);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
-    class DefineNode:ASTNodeBase{
-        Frame::CompileEnv index;
+
+    // define 的目标是全局槽位，value 是尚未求值的右侧表达式。
+    class DefineNode : public ASTNodeBase {
+        int index;
         ASTNode value;
-        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position);
+
+    public:
+        DefineNode(int index, ASTNode value);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
-    class SetNode:ASTNodeBase{
-        int depth;
-        Frame::CompileEnv index;
+
+    class SetNode : public ASTNodeBase {
+        int depth, index;
         ASTNode value;
-        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position);
+
+    public:
+        SetNode(int depth, int index, ASTNode value);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
-    class LambdaNode:ASTNodeBase{
-        std::string var1;
-        std::vector<std::string> aftervar;
+
+    class LambdaNode : public ASTNodeBase {
+        std::vector<std::string> parameters;          // 固定参数
+        std::optional<std::string> rest_parameter;   // 接收额外实参
         std::vector<ASTNode> body;
-        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position);
+
+    public:
+        LambdaNode(std::vector<std::string> parameters,
+                   std::optional<std::string> rest_parameter,
+                   std::vector<ASTNode> body);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
-    class CallNode:ASTNodeBase{
+
+    class CallNode : public ASTNodeBase {
         ASTNode procedure;
         std::vector<ASTNode> args;
-        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position);
+
+    public:
+        CallNode(ASTNode procedure, std::vector<ASTNode> args);
+        Evaluator::EvalResult eval(Frame::Env& env, bool tail_position) const override;
     };
 }
 

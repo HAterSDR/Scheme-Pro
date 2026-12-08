@@ -28,10 +28,10 @@ namespace Evaluator {
         std::string name, std::function<Datum(const std::vector<Datum>&)> function)
         : ProcedureDatum(Datum_Type::D_Primitive), name(std::move(name)),
           function(std::move(function)) {}
-    EvalResult PrimitiveProcedure::apply(const std::vector<Datum>&, Env&) const
+    EvalResult PrimitiveProcedure::apply(const std::vector<Datum>& body, Env& env) const
     {
         // TODO Evaluation: validate arguments and invoke the primitive.
-        evaluation_not_implemented();
+       return EvalResult(function(body));
     }
 
     ClosureProcedure::ClosureProcedure(std::vector<std::string> parameters,
@@ -41,10 +41,15 @@ namespace Evaluator {
         : ProcedureDatum(Datum_Type::D_Closure), parameters(std::move(parameters)),
           rest_parameter(std::move(rest_parameter)), body(std::move(body)),
           captured_environment(std::move(captured_environment)) {}
-    EvalResult ClosureProcedure::apply(const std::vector<Datum>&, Env&) const
+    EvalResult ClosureProcedure::apply(const std::vector<Datum>& arguments, Env& env) const
     {
         // TODO Evaluation: bind arguments in the captured lexical environment.
-        evaluation_not_implemented();
+        if(parameters.size() != arguments.size()){}
+            //报错
+        Frame::Env local(captured_environment);
+        for(const auto& name : arguments){
+            local.add(name);
+        }
     }
 
     Datum evaluate(const ASTNodeBase&, Env&, bool)
