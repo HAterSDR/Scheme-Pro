@@ -136,7 +136,7 @@ namespace Lexer {
         const size_t slash = num.find('/');
         
         if (slash != std::string::npos && start == 0) {
-            //存在'/',且起始位置为0
+            //存在'/',且start起始位置为0
             if (!is_number) return std::nullopt; // 例如 foo/bar 不是数字。
             //有符号，为true
             const int numerator = parse(num.substr(0, slash), 10, true);
@@ -203,7 +203,6 @@ namespace Reader {
             return Datum(new StringDatum(token));
         }
         if (first == '('){
-            //todo
             stream.get();
             std::vector<Datum> items;
             Datum tail = NilAccessor::nil_datum();

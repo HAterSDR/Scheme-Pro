@@ -106,11 +106,6 @@ namespace AST {
         std::vector<Datum_Utility::Datum> values;
         for (const auto& arg : args)
             values.push_back(std::get<Datum_Utility::Datum>(arg->eval(env, tail_position).result));
-        // 只有内建过程和闭包可以调用。
-        if (proc.getType() != Datum_Utility::Datum_Type::D_Primitive &&
-            proc.getType() != Datum_Utility::Datum_Type::D_Closure) {
-            throw std::runtime_error("调用目标不是函数");
-        }
         //转换为ProcedureDatum后求出调用的函数
         auto f = std::static_pointer_cast<Evaluator::ProcedureDatum>(proc.base);
         //虚函数自动选择类型调用
