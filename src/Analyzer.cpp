@@ -47,7 +47,7 @@ namespace AST {
         auto result = test->eval(env, false);
         Datum_Utility::Datum value = std::get<Datum_Utility::Datum>(result.result);
         if(value.getType() == Datum_Utility::Datum_Type::D_Boolean &&
-           !std::static_pointer_cast<Datum_Utility::BooleanDatum>(value.base)->value){
+           std::static_pointer_cast<Datum_Utility::BooleanDatum>(value.base)->value){
             return yes->eval(env, tail_position);
         }
         if (no.has_value())
@@ -68,11 +68,18 @@ namespace AST {
 
     Evaluator::EvalResult DefineNode::eval(Frame::Env& env, bool tail_position) const{
         //先建立 index 对应的全局槽位，再填入 value 的计算结果；返回 Void
-        Datum_Utility::Datum result = std::get<Datum_Utility::Datum>(value->eval(env, tail_position).result);
-        //define 只允许出现在顶层，目标就在当前全局环境中
-        env.add(result);
-
-        return Evaluator::EvalResult(Datum_Utility::Datum(new Datum_Utility::VoidDatum()));    
+        if (index < 0 || static_cast<size_t>(index) != env.values.size())
+            throw std::logic_error("define 的编译期槽位与运行时环境不同步");
+        //先预留槽位
+        env.add(Datum_Utility::Datum(new Datum_Utility::VoidDatum()));
+        // 若右侧求值抛错，预留的槽位保留为 Void，避免后续槽位整体错位
+        auto result = value->eval(env, tail_position);
+        auto* datum = std::get_if<Datum_Utility::Datum>(&result.result);
+        if (!datum)
+            throw std::logic_error("基础求值不应返回 TailCall");
+            
+        env.set(0, index, *datum);
+        return Evaluator::EvalResult(Datum_Utility::Datum(new Datum_Utility::VoidDatum()));
     }
 
     Evaluator::EvalResult SetNode::eval(Frame::Env& env, bool tail_position) const
@@ -107,9 +114,8 @@ namespace AST {
         for (const auto& arg : args)
             values.push_back(std::get<Datum_Utility::Datum>(arg->eval(env, tail_position).result));
         //转换为ProcedureDatum后求出调用的函数
-        auto f = std::static_pointer_cast<Evaluator::ProcedureDatum>(proc.base);
         //虚函数自动选择类型调用
-        return f->apply(values, env);
+        return Evaluator::apply(proc, values, env);
     }
 }
 
@@ -118,6 +124,8 @@ namespace Analyzer {
         using Datum = Datum_Utility::Datum;
         using Form = std::vector<Datum>;
         using AST::ASTNode;
+
+        ASTNode analyze_impl(const Datum&, Frame::CompileEnv&, bool allow_define);
 
         // Form 保存外层列表的全部元素，包含第 0 项关键字或过程表达式
         Form list_elements(const Datum& exp){
@@ -191,11 +199,11 @@ namespace Analyzer {
             //检查有 2 或 3 个参数，分析条件和各分支，创建 IfNode
             if(form.size() != 3 && form.size() != 4)
                 throw SchemeException::Analyzer_Error("if 需要两个或三个参数");
-            ASTNode test = analyze(form[1], env);
-            ASTNode yes = analyze(form[2], env);
+            ASTNode test = analyze_impl(form[1], env, false);
+            ASTNode yes = analyze_impl(form[2], env, false);
             std::optional<ASTNode> no;
             if(form.size() == 4)
-                no = analyze(form[3], env);
+                no = analyze_impl(form[3], env, false);
             return ASTNode(std::make_shared<AST::IfNode>(test, yes, no));
         }
 
@@ -206,16 +214,16 @@ namespace Analyzer {
                 throw SchemeException::Analyzer_Error("begin 需要至少一个参数");
             std::vector<ASTNode> body;
             for (int i = 1; i < form.size(); ++i) {
-                body.push_back(analyze(form[i], env));
+                body.push_back(analyze_impl(form[i], env, false));
             }
             return ASTNode(std::make_shared<AST::BeginNode>(body));
         }
 
-        ASTNode analyze_define(const Form& form, Frame::CompileEnv& env)
+        ASTNode analyze_define(const Form& form, Frame::CompileEnv& env, bool allow_define)
         {
             // 只允许顶层定义，不允许重名，支持变量定义和函数定义
             // 分析右侧前用 add 预留名字；分析失败时用 remove_last 撤销
-            if(!env.is_global())
+            if(!allow_define || !env.is_global())
                 throw SchemeException::Analyzer_Error("define 只能在顶层进行");
 
             if(form.size() < 3) 
@@ -242,7 +250,7 @@ namespace Analyzer {
             int index = env.add(name).second;
             try{
                 if (!is_function) {
-                    ASTNode value = analyze(form[2], env);
+                    ASTNode value = analyze_impl(form[2], env, false);
                     return ASTNode(
                         std::make_shared<AST::DefineNode>(index, value));
                 }
@@ -258,7 +266,7 @@ namespace Analyzer {
 
                 std::vector<ASTNode> body;
                 for (size_t i = 2; i < form.size(); ++i)
-                    body.push_back(analyze(form[i], local));
+                    body.push_back(analyze_impl(form[i], local, false));
 
                 ASTNode value(std::make_shared<AST::LambdaNode>(
                     params, rest, body));
@@ -283,7 +291,7 @@ namespace Analyzer {
             auto [depth, index] = env.resolve(symbol->value);
             if (depth < 0)
                 throw SchemeException::Analyzer_Error("set! 使用了未绑定的变量: " + symbol->value);
-            ASTNode value = analyze(form[2], env);
+            ASTNode value = analyze_impl(form[2], env, false);
             return ASTNode(std::make_shared<AST::SetNode>(depth, index, value));
         }
 
@@ -299,7 +307,7 @@ namespace Analyzer {
             Frame::CompileEnv local(&env, names);
             std::vector<ASTNode> body;
             for (size_t i = 2; i < form.size(); ++i)
-            body.push_back(analyze(form[i], local));
+            body.push_back(analyze_impl(form[i], local, false));
 
             return ASTNode(std::make_shared<AST::LambdaNode>(params, rest, body));
         }
@@ -310,15 +318,15 @@ namespace Analyzer {
             // 是否可调用、实参个数及类型是否正确，留到运行时检查。
             if(form.empty())
                 throw SchemeException::Analyzer_Error("缺少过程表达式");
-            auto proc = analyze(form[0], env);
+            auto proc = analyze_impl(form[0], env, false);
             std::vector<ASTNode> args;
             for(int i = 1;i < form.size();i++)
-                args.push_back(analyze(form[i], env));
+                args.push_back(analyze_impl(form[i], env, false));
             
             return ASTNode(std::make_shared<AST::CallNode>(proc, args));
         }
 
-        ASTNode analyze_pair(const Datum& exp, Frame::CompileEnv& env)
+        ASTNode analyze_pair(const Datum& exp, Frame::CompileEnv& env, bool allow_define)
         {
             //list_elements 拆外层列表；首项是核心关键字时调用对应分析函数
             //否则走 analyze_call
@@ -336,49 +344,40 @@ namespace Analyzer {
                 if (name == "quote")  return analyze_quote(form, env);
                 if (name == "if")     return analyze_if(form, env);
                 if (name == "begin")  return analyze_begin(form, env);
-                if (name == "define") return analyze_define(form, env);
+                if (name == "define") return analyze_define(form, env, allow_define);
                 if (name == "set!")   return analyze_set(form, env);
                 if (name == "lambda") return analyze_lambda(form, env);
             }
 
             return analyze_call(form, env);
         }
+
+        ASTNode analyze_impl(const Datum& exp, Frame::CompileEnv& env, bool allow_define)
+        {
+            switch (exp.getType()) {
+                case Datum_Utility::Datum_Type::D_Boolean:
+                case Datum_Utility::Datum_Type::D_Character:
+                case Datum_Utility::Datum_Type::D_Integer:
+                case Datum_Utility::Datum_Type::D_Rational:
+                case Datum_Utility::Datum_Type::D_String:
+                    return ASTNode(std::make_shared<AST::LiteralNode>(exp));
+                case Datum_Utility::Datum_Type::D_Symbol: {
+                    const auto symbol = std::static_pointer_cast<Datum_Utility::SymbolDatum>(exp.base);
+                    auto [depth, index] = env.resolve(symbol->value);
+                    if (depth < 0)
+                        throw SchemeException::Analyzer_Error("使用了未绑定的变量:  " + symbol->value);
+                    return ASTNode(std::make_shared<AST::VariableNode>(depth, index));
+                }
+                case Datum_Utility::Datum_Type::D_Pair:
+                    return analyze_pair(exp, env, allow_define);
+                default:
+                    throw SchemeException::Analyzer_Error("无法单独分析该类型");
+            }
+        }
     }
 
     AST::ASTNode analyze(const Datum_Utility::Datum& exp, Frame::CompileEnv& env)
     {
-        // TODO：按 Datum 类型分流；这里只留分支，尚不创建节点。
-        auto type = exp.getType();
-        switch(type){
-            case Datum_Utility::Datum_Type::D_Boolean:
-            case Datum_Utility::Datum_Type::D_Character:
-            case Datum_Utility::Datum_Type::D_Integer:
-            case Datum_Utility::Datum_Type::D_Rational:
-            case Datum_Utility::Datum_Type::D_String:{
-                //创建 LiteralNode，保存 exp
-                auto node = ASTNode(std::make_shared<AST::LiteralNode>(exp));
-                return node;
-                break;
-            }
-            case Datum_Utility::Datum_Type::D_Symbol: {
-                // 取符号名并 resolve；查不到报错，否则创建 VariableNode
-                const auto symbol = std::static_pointer_cast<Datum_Utility::SymbolDatum>(exp.base);
-                std::string name = symbol->value;
-                auto [depth, index] = env.resolve(name);
-                if(depth < 0)
-                    throw SchemeException::Analyzer_Error("使用了未绑定的变量:  " + symbol->value);
-                return AST::ASTNode(std::make_shared<AST::VariableNode>(depth, index));
-                break;
-            }
-            case Datum_Utility::Datum_Type::D_Pair: {
-                // 调用 analyze_pair 进一步检查语法
-                return analyze_pair(exp, env);
-                break;
-            }
-            default:
-                // 拒绝独立空表和其他不能作为源表达式的 Datum 类型
-                throw SchemeException::Analyzer_Error("无法单独分析该类型");
-                break;
-        }
+        return analyze_impl(exp, env, true);
     }
 }

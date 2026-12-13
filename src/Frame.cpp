@@ -73,27 +73,39 @@ namespace Frame {
         root->introduced_aliases.insert_or_assign(introduced, original);
     }
 
-    Env::Env(std::shared_ptr<Env>)
+    Env::Env(std::shared_ptr<Env>env):parent{env}
     {
         // TODO Evaluation: initialize a runtime frame and its enclosing environment.
-        throw std::logic_error("Runtime environment is not implemented");
+
     }
 
-    Datum_Utility::Datum Env::get(int, int) const
+    Datum_Utility::Datum Env::get(int depth, int index) const
     {
         // TODO Evaluation: retrieve the binding at the lexical address.
-        throw std::logic_error("Runtime environment lookup is not implemented");
+        const Env* curr = this;
+        for(int i = 0;i < depth;i++){
+            if (!curr->parent)
+                throw std::out_of_range("环境层数越界");
+            curr = curr->parent.get();
+        }
+        return curr->values.at(index);
     }
 
-    void Env::set(int, int, Datum_Utility::Datum)
+    void Env::set(int depth, int index, Datum_Utility::Datum target)
     {
         // TODO Evaluation: update the binding at the lexical address.
-        throw std::logic_error("Runtime environment assignment is not implemented");
+        Env* curr = this;
+        for(int i = 0;i < depth;i++){
+            if (!curr->parent)
+                throw std::out_of_range("环境层数越界");
+            curr = curr->parent.get();
+        }
+        curr->values.at(index) = target;
     }
 
-    void Env::add(Datum_Utility::Datum)
+    void Env::add(Datum_Utility::Datum target)
     {
         // TODO Evaluation: add a binding in the current frame.
-        throw std::logic_error("Runtime environment binding is not implemented");
+        values.push_back(target);
     }
 }

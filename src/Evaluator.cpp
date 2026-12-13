@@ -18,35 +18,30 @@ namespace {
 
 namespace Evaluator {
     namespace {
-        void check_count(const std::vector<Datum>& args, size_t count, const char* name)
-        {
+        void check_count(const std::vector<Datum>& args, size_t count, const char* name){
             if (args.size() != count)
                 throw SchemeException::Evaluator_Error(std::string(name) + " 参数数量错误");
         }
 
-        Datum boolean(bool value)
-        {
+        Datum boolean(bool value){
             return Datum(new BooleanDatum(value));
         }
 
         struct Fraction { long long n, d; };
 
-        long long checked_add(long long a, long long b)
-        {
+        long long checked_add(long long a, long long b){
             if ((b > 0 && a > LLONG_MAX - b) || (b < 0 && a < LLONG_MIN - b))
                 throw SchemeException::Evaluator_Error("数值运算中间结果超出范围");
             return a + b;
         }
 
-        long long checked_subtract(long long a, long long b)
-        {
+        long long checked_subtract(long long a, long long b){
             if ((b < 0 && a > LLONG_MAX + b) || (b > 0 && a < LLONG_MIN + b))
                 throw SchemeException::Evaluator_Error("数值运算中间结果超出范围");
             return a - b;
         }
 
-        long long checked_multiply(long long a, long long b)
-        {
+        long long checked_multiply(long long a, long long b){
             if (a == 0 || b == 0) return 0;
             if ((a == -1 && b == LLONG_MIN) || (b == -1 && a == LLONG_MIN))
                 throw SchemeException::Evaluator_Error("数值运算中间结果超出范围");
@@ -116,7 +111,7 @@ namespace Evaluator {
                 Fraction x = number(args[i]);
                 long long g = std::gcd(r.d, x.d);
                 r = reduce({checked_subtract(checked_multiply(r.n, x.d / g),
-                                             checked_multiply(x.n, r.d / g)),
+                                            checked_multiply(x.n, r.d / g)),
                             checked_multiply(r.d, x.d / g)});
             }
             return result(r);
@@ -347,7 +342,7 @@ namespace Evaluator {
         Datum primitive_equal(const std::vector<Datum>& args)
         {
             check_count(args, 2, "equal?");
-            const auto equal = [&](const auto& self, const Datum& a, const Datum& b) -> bool {
+            const auto equal = [&](const auto& recursive_equal, const Datum& a, const Datum& b) -> bool {
                 const bool a_number = a.getType() == Datum_Type::D_Integer ||
                                       a.getType() == Datum_Type::D_Rational;
                 const bool b_number = 
@@ -377,7 +372,8 @@ namespace Evaluator {
                     case Datum_Type::D_Pair: {
                         const auto x = std::static_pointer_cast<PairDatum>(a.base)->value;
                         const auto y = std::static_pointer_cast<PairDatum>(b.base)->value;
-                        return self(self, x.first, y.first) && self(self, x.second, y.second);
+                        //继续用equal递归处理x和y是否相等
+                        return recursive_equal(recursive_equal, x.first, y.first) && recursive_equal(recursive_equal, x.second, y.second);
                     }
                     default:
                         return a.base == b.base;
@@ -421,6 +417,7 @@ namespace Evaluator {
     EvalResult PrimitiveProcedure::apply(const std::vector<Datum>& body, Env& env) const
     {
         // TODO Evaluation: validate arguments and invoke the primitive.
+        //直接交给待调用函数本身检查参数
        return EvalResult(function(body));
     }
 
@@ -436,7 +433,7 @@ namespace Evaluator {
         // TODO Evaluation: bind arguments in the captured lexical environment.
         const size_t n = parameters.size();
 
-        // 固定参数必须够用；没有 rest 参数时，不能多传。
+        // 固定参数必须够用；没有 rest 参数时，不能多传
         if (arguments.size() < n || (!rest_parameter && arguments.size() != n)) {
         throw std::runtime_error("过程调用的参数数量不正确");
         }
@@ -445,16 +442,16 @@ namespace Evaluator {
             local->add(arguments[i]);
         if (rest_parameter) {
             Datum rest = NilAccessor::nil_datum();
-            // 倒着构造 Pair 链，得到顺序与实参一致的列表。
+            // 倒着构造 Pair 链
             for (size_t i = arguments.size(); i > n; --i) {
                 rest = Datum(new PairDatum(std::make_pair(arguments[i - 1], rest)));
             }
-            // 剩余参数整体占一个槽位；没有多余实参时绑定为空表。
+            // 剩余参数整体占一个槽位；没有多余实参时绑定为空表
             local->add(rest);
         }
         Datum value(new VoidDatum());
 
-        // 顺序执行过程体，保留最后一个表达式的结果。
+        // 顺序执行过程体，保留最后一个表达式的结果
         for (const auto& expr : body) {
             auto result = expr->eval(*local, false);
             auto* datum = std::get_if<Datum>(&result.result);
@@ -493,7 +490,6 @@ namespace Evaluator {
             env.add(name);
             global->add(Datum(new PrimitiveProcedure(name, std::move(function))));
         };
-
         add("+", primitive_add);
         add("-", primitive_subtract);
         add("*", primitive_multiply);

@@ -104,6 +104,7 @@ namespace AST {
 
 namespace Analyzer {
     AST::ASTNode analyze(const Datum_Utility::Datum&, Frame::CompileEnv&);
+    
 }
 
 #endif
