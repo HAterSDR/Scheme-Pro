@@ -72,16 +72,13 @@ namespace AST {
         //先建立 index 对应的全局槽位，再填入 value 的计算结果；返回 Void
         if (index < 0)
             throw std::logic_error("槽位非法");
-        // 确保 index 对应的槽位存在。
+        auto rhs = Evaluator::evaluate(*value, env, false);
+        // 确保 index 对应的槽位存在
         while (env.values.size() <= static_cast<size_t>(index)) {
             env.add(Datum_Utility::Datum(new Datum_Utility::VoidDatum()));
         }
-        auto result = value->eval(env, tail_position);
-        auto* datum = std::get_if<Datum_Utility::Datum>(&result.result);
-        if (!datum)
-            throw std::logic_error("基础求值不应返回 TailCall");
             
-        env.set(0, index, *datum);
+        env.set(0, index, rhs);
         return Evaluator::EvalResult(Datum_Utility::Datum(new Datum_Utility::VoidDatum()));
     }
 

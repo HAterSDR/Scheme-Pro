@@ -263,8 +263,11 @@ namespace Reader {
             return tail;
         }
             
-        if (first == ')')
+        if (first == ')'){
+            stream.get();
             throw SchemeException::Reader_Error("意料外的闭合括号");
+        }
+        
         if (first == '\'' || first == '`' || first == ','){
             stream.get();
 
