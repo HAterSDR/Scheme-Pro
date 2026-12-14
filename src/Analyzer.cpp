@@ -46,8 +46,10 @@ namespace AST {
         //求 test，只执行选中的分支；只有 #f 为假，无 else 且为假时返回 Void
         auto result = test->eval(env, false);
         Datum_Utility::Datum value = std::get<Datum_Utility::Datum>(result.result);
-        if(value.getType() == Datum_Utility::Datum_Type::D_Boolean &&
-           std::static_pointer_cast<Datum_Utility::BooleanDatum>(value.base)->value){
+        const bool is_false =
+        value.getType() == Datum_Utility::Datum_Type::D_Boolean &&
+        !std::static_pointer_cast<Datum_Utility::BooleanDatum>(value.base)->value;
+        if(!is_false){
             return yes->eval(env, tail_position);
         }
         if (no.has_value())

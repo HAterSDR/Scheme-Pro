@@ -46,7 +46,7 @@ namespace Expander {
         return std::static_pointer_cast<Datum_Utility::SymbolDatum>(
             value.base)->value == name;
     }
-    Datum expand_let(const std::vector<Datum>& form, std::size_t depth) {
+    /*Datum expand_let(const std::vector<Datum>& form, std::size_t depth) {
         if (form.size() < 3)
             throw SchemeException::Expander_Error("let 缺少绑定或过程体");
 
@@ -78,6 +78,7 @@ namespace Expander {
 
         //return expand(make_list(std::move(call)), depth + 1);
     }
+        */
     //以上为辅助函数
     struct Expander::Impl {
         // TODO Expander: design persistent macro, definition-section and hygiene state.
