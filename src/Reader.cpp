@@ -4,6 +4,8 @@
 #include <cctype>
 #include <climits>
 #include <stdexcept>
+#include <numeric>
+#include <cstdlib>
 
 namespace Lexer {
     
@@ -153,8 +155,11 @@ namespace Lexer {
 
             if (denominator == 0)
                 error();
+            long long n = numerator;
+            long long d = denominator;
+            long long g = std::gcd(std::llabs(n), d);
 
-            return std::pair<int, int>{numerator, denominator};
+            return std::pair<int, int>{static_cast<int>(n / g),static_cast<int>(d / g)};
         }
 
         // 所有进制的整数都允许一个前导符号
