@@ -6,6 +6,8 @@
 #include <stdexcept>
 
 namespace Lexer {
+    
+
     bool validSymbol(const std::string& symbol)
     {
         // +、- 是单字符特殊标识符；... 是宏语法保留的特殊标识符。
@@ -128,33 +130,41 @@ namespace Lexer {
             start = 2;
             if (start == num.size()) error();
         }
-        //起始是不是合法数字, 也就是判断是不是有进制定义之类
-        const bool is_number = CharSets::is_digit(num[0]) ||
-            ((num[0] == '+' || num[0] == '-') && num.size() > 1 &&
-             CharSets::is_digit(num[1]));
-        //'/'的位置
-        const size_t slash = num.find('/');
-        
-        if (slash != std::string::npos && start == 0) {
-            //存在'/',且start起始位置为0
-            if (!is_number) return std::nullopt; // 例如 foo/bar 不是数字。
-            //有符号，为true
-            const int numerator = parse(num.substr(0, slash), 10, true);
-            const std::string denominator_text = num.substr(slash + 1);
+        // 已识别 radix 前缀，或者以十进制数字/带符号数字开头。
+        const bool is_number =
+        start != 0 ||
+        CharSets::is_digit(num[0]) ||
+        ((num[0] == '+' || num[0] == '-') &&
+        num.size() > 1 &&
+        CharSets::is_digit(num[1]));
 
-            if (denominator_text.empty() || denominator_text[0] == '+' ||
-                denominator_text[0] == '-') error(); // 分母只允许无符号十进制数。
-            const int denominator = parse(denominator_text, 10, false);
-            if (denominator == 0) error();
+        if (!is_number)
+            return std::nullopt; // +、-、foo/bar 等继续交给符号检查
+
+        const size_t slash = num.find('/', start);
+
+        if (slash != std::string::npos) {
+            // 跳过 radix 前缀；分子允许符号，分母不允许
+            const int numerator =
+                parse(num.substr(start, slash - start), base, true);
+
+            const int denominator =
+                parse(num.substr(slash + 1), base, false);
+
+            if (denominator == 0)
+                error();
+
             return std::pair<int, int>{numerator, denominator};
         }
-        //不存在'/'，且开头不是数字，还有可能是别的
-        if (start == 0 && !is_number) return std::nullopt;
-        return parse(num.substr(start), base, start == 0);
+
+        // 所有进制的整数都允许一个前导符号
+        return parse(num.substr(start), base, true);
     }
 }
 
 namespace Reader {
+    void skip_space(CharStream&);
+    std::string read_token(CharStream&, std::string token = {});
     CharStream::CharStream(std::istream& input) : in_(input) {}
 
     int CharStream::peek() const
@@ -321,7 +331,7 @@ namespace Reader {
         }
     }
 
-    std::string read_token(CharStream& stream, std::string token = {}){
+    std::string read_token(CharStream& stream, std::string token){
         while (stream.peek() != -1 &&
             !Lexer::CharSets::is_delimiter(static_cast<char>(stream.peek()))) {
             token.push_back(static_cast<char>(stream.get()));

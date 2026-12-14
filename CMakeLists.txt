@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 4.2)
+cmake_minimum_required(VERSION 4.1.2)
 project(Scheme_Pro LANGUAGES CXX)
 
 # TODO Subtask 0: configure C++23, libraries, include paths and the executable.
@@ -25,3 +25,13 @@ add_executable(
 )
 target_link_libraries(SCHEME_INT    PUBLIC SCHEME_LIB)
 target_link_libraries(SCHEME_LIB    PUBLIC UTILITY)
+
+add_executable(
+    code 
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/oj_main.cpp
+)
+target_link_libraries(code PRIVATE SCHEME_LIB)
+
+set_target_properties(code PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_SOURCE_DIR}>"
+)
