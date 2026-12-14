@@ -70,11 +70,12 @@ namespace AST {
 
     Evaluator::EvalResult DefineNode::eval(Frame::Env& env, bool tail_position) const{
         //先建立 index 对应的全局槽位，再填入 value 的计算结果；返回 Void
-        if (index < 0 || static_cast<size_t>(index) != env.values.size())
-            throw std::logic_error("define 的编译期槽位与运行时环境不同步");
-        //先预留槽位
-        env.add(Datum_Utility::Datum(new Datum_Utility::VoidDatum()));
-        // 若右侧求值抛错，预留的槽位保留为 Void，避免后续槽位整体错位
+        if (index < 0)
+            throw std::logic_error("槽位非法");
+        // 确保 index 对应的槽位存在。
+        while (env.values.size() <= static_cast<size_t>(index)) {
+            env.add(Datum_Utility::Datum(new Datum_Utility::VoidDatum()));
+        }
         auto result = value->eval(env, tail_position);
         auto* datum = std::get_if<Datum_Utility::Datum>(&result.result);
         if (!datum)
@@ -209,14 +210,14 @@ namespace Analyzer {
             return ASTNode(std::make_shared<AST::IfNode>(test, yes, no));
         }
 
-        ASTNode analyze_begin(const Form& form, Frame::CompileEnv& env)
+        ASTNode analyze_begin(const Form& form, Frame::CompileEnv& env,bool allow_define)
         {
             //至少有一个表达式，依次分析并创建 BeginNode
             if(form.size() < 2)
                 throw SchemeException::Analyzer_Error("begin 需要至少一个参数");
             std::vector<ASTNode> body;
             for (int i = 1; i < form.size(); ++i) {
-                body.push_back(analyze_impl(form[i], env, false));
+                body.push_back(analyze_impl(form[i], env, allow_define));
             }
             return ASTNode(std::make_shared<AST::BeginNode>(body));
         }
@@ -345,7 +346,7 @@ namespace Analyzer {
 
                 if (name == "quote")  return analyze_quote(form, env);
                 if (name == "if")     return analyze_if(form, env);
-                if (name == "begin")  return analyze_begin(form, env);
+                if (name == "begin")  return analyze_begin(form, env,allow_define);
                 if (name == "define") return analyze_define(form, env, allow_define);
                 if (name == "set!")   return analyze_set(form, env);
                 if (name == "lambda") return analyze_lambda(form, env);
@@ -380,6 +381,12 @@ namespace Analyzer {
 
     AST::ASTNode analyze(const Datum_Utility::Datum& exp, Frame::CompileEnv& env)
     {
-        return analyze_impl(exp, env, true);
+        const size_t old_size = env.local_vars.size();
+        try {
+            return analyze_impl(exp, env, env.is_global());
+        } catch (...) {
+            env.local_vars.resize(old_size);
+            throw;
+        }
     }
 }

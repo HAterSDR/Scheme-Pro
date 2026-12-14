@@ -149,6 +149,8 @@ namespace Evaluator {
             // 检查参数数量及数字类型，按数值比较整数或有理数，返回布尔 Datum
             if (args.size() < 2)
                 throw SchemeException::Evaluator_Error("= 至少需要两个参数");
+            for (const auto& arg : args)
+                (void)number(arg);
             Fraction a = reduce(number(args[0])); 
             for(int i = 0;i < args.size();i++){
                 Fraction b = reduce(number(args[i]));
@@ -164,6 +166,8 @@ namespace Evaluator {
             // 检查参数数量及数字类型，判断数值是否依次严格递增
             if (args.size() < 2)
                 throw SchemeException::Evaluator_Error("< 至少需要两个参数");
+            for (const auto& arg : args)
+                (void)number(arg);
             for(int i = 0;i < args.size()-1;i++){
                 Fraction r = reduce(number(args[i])); 
                 Fraction x = reduce(number(args[i+1]));
@@ -179,6 +183,8 @@ namespace Evaluator {
             //检查参数数量及数字类型，判断数值是否依次严格递减
             if (args.size() < 2)
                 throw SchemeException::Evaluator_Error("> 至少需要两个参数");
+            for (const auto& arg : args)
+                (void)number(arg);
             for(int i = 0;i < args.size()-1;i++){
                 Fraction r = reduce(number(args[i])); 
                 Fraction x = reduce(number(args[i+1]));
@@ -194,6 +200,8 @@ namespace Evaluator {
             // TODO：检查参数数量及数字类型，判断数值是否依次非递减
             if (args.size() < 2)
                 throw SchemeException::Evaluator_Error("<= 至少需要两个参数");
+            for (const auto& arg : args)
+                (void)number(arg);
             for(int i = 0;i < args.size()-1;i++){
                 Fraction r = reduce(number(args[i])); 
                 Fraction x = reduce(number(args[i+1]));
@@ -209,6 +217,8 @@ namespace Evaluator {
             // 检查参数数量及数字类型，判断数值是否依次非递增
             if (args.size() < 2)
                 throw SchemeException::Evaluator_Error(">= 至少需要两个参数");
+            for (const auto& arg : args)
+                (void)number(arg);
             for(int i = 0;i < args.size()-1;i++){
                 Fraction r = reduce(number(args[i])); 
                 Fraction x = reduce(number(args[i+1]));

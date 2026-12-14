@@ -60,7 +60,7 @@ namespace Lexer {
     bool CharSets::is_delimiter(char c)
     {
         // token 可由空白、括号、字符串引号或注释起始符结束。
-        return std::isspace(static_cast<unsigned char>(c)) || c == ';' || c == '(' || c == ')' || c == '"';
+        return std::isspace(static_cast<unsigned char>(c)) || c == ';' || c == '(' || c == ')' || c == '"'|| c == '\'';
     }
 
     bool digit_check(size_t radix, char c)
@@ -158,8 +158,11 @@ namespace Lexer {
             long long n = numerator;
             long long d = denominator;
             long long g = std::gcd(std::llabs(n), d);
-
-            return std::pair<int, int>{static_cast<int>(n / g),static_cast<int>(d / g)};
+            n /= g;
+            d /= g;
+            if (d == 1)
+                return static_cast<int>(n);
+            return std::pair<int, int>{static_cast<int>(n),static_cast<int>(d)};
         }
 
         // 所有进制的整数都允许一个前导符号
