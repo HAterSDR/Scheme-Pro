@@ -5,6 +5,7 @@
 #include "Analyzer.h"
 #include "Frame.h"
 #include "Evaluator.h"
+#include "Expander.h"
 
 #ifdef _WIN32
 #include <io.h>
@@ -45,6 +46,7 @@ int main()
     const bool interactive = is_interactive_stdin();
     Reader::CharStream reader(std::cin);
     Frame::CompileEnv compile_env;
+    Expander::Expander expander;
     auto running_env = Evaluator::make_global_environment(compile_env);
 
     while (true) {
@@ -56,7 +58,12 @@ int main()
 
         try {
             auto data = Reader::read_datum(reader);
-            auto node = Analyzer::analyze(data, compile_env);
+            auto expanded = expander.expand_top_level(data);
+            if (!expanded) {
+                continue;
+            }
+            expander.register_aliases(compile_env);
+            auto node = Analyzer::analyze(*expanded, compile_env);
             auto value = Evaluator::evaluate(*node, *running_env, true);
             if (value.getType() != Datum_Utility::Datum_Type::D_Void) {
                 value.base->write(std::cout);
