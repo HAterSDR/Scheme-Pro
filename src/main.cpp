@@ -40,7 +40,7 @@ namespace {
         return false;
     }
 }
-
+// 选择bonus C，已向助教反馈问题
 int main()
 {
     const bool interactive = is_interactive_stdin();

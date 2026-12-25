@@ -968,8 +968,7 @@ namespace Expander {
     }
 
     // 解析 define-syntax 及其 syntax-rules literal 列表和规则
-    Macro define_syntax(const std::vector<Datum>& form,
-                        std::string& name) {
+    Macro define_syntax(const std::vector<Datum>& form, std::string& name) {
         // 检查宏定义的外层形状和宏名称
         if (form.size() != 3 || !is_symbol(form[1])) {
             throw SchemeException::Expander_Error("define-syntax 必须是 (define-syntax name syntax-rules)");
